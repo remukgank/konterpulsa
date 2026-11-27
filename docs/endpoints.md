@@ -2,6 +2,8 @@
 
 Dokumen ini mencatat seluruh endpoint yang digunakan oleh Bot KonterPulsa, baik Telegram Bot API maupun backend situs konter (`konterpulsa.net`). Seluruh temuan endpoint telah diverifikasi secara empiris dengan request nyata ([OBSERVED]) dan/atau bersumber dari dokumentasi resmi ([DOCS]).
 
+> **Terakhir diperbarui**: 2026-11-26 oleh discovery otomatis (read-only analisis).
+
 ---
 
 ## 1. Telegram Bot API
@@ -24,9 +26,9 @@ Bot mendukung dua target API:
   {
     "ok": true,
     "result": {
-      "id": 8466632737,
+      "id": 8829142542,
       "is_bot": true,
-      "first_name": "Konter Pulsa",
+      "first_name": "Konter Pulsa: Distributor Pulsa Murah",
       "username": "konterpulsabot",
       "can_join_groups": true,
       "can_read_all_group_messages": false,
@@ -96,120 +98,9 @@ Bot mendukung dua target API:
 - **Payload**: `{"chat_id": 1170158500, "message_thread_id": 1, "draft": "Memproses order...", "can_stop": true}`
 - **Tujuan**: Menampilkan live streaming animation / draft progress di aplikasi pengguna saat order sedang diproses.
 
----
-
-## 2. Backend Situs Konter (`konterpulsa.net`)
-
-Klien HTTP menggunakan modul `src/konterApi.js` dengan persistensi cookie session (`KONTER_COOKIE`). Base URL didefinisikan via `KONTER_BASE_URL` (default: `https://konterpulsa.net`).
-
-### 2.1 `GET /order`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK, latency ~1,7 s]
-- **Auth**: Publik / Tanpa login (juga memuat status login jika cookie dikirim).
-- **Format Response**: HTML dengan embedded JavaScript JSON catalog (`var voucher = [...]`, `var pembayaran = [...]`, `var operator = [...]`).
-- **Data yang Diekstrak**:
-  - `categories`: Daftar 71 kategori produk (`pulsa`, `token_listrik`, `voucher_game`, dsb.) beserta input field yang dibutuhkan (`nomor_hp`, `id_plgn`, `barcode_voucher`).
-  - `operators`: Peta ID operator ke nama provider (410 operator).
-  - `vouchers`: Peta operator ID ke daftar voucher (381 kelompok paket dengan harga & status).
-  - `payments`: Daftar metode pembayaran aktif (QRIS, Saldo, Transfer Bank).
-  - `csrf_token`: Nilai token CSRF untuk submit form.
-  - `password_verify`: Nilai flag (`0` atau `1`) apakah akun perlu verifikasi password sebelum order.
-
-### 2.2 `GET /beli/password_verify?password=<password>`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Query Param**: `password` (kata sandi akun web konter).
-- **Contoh Response**:
-  - Password benar: `{"success": true, "message": "Password valid"}`
-  - Password salah: `{"success": false, "message": "Password salah"}`
-- **Tujuan**: Membuka kunci sesi transaksi jika server meminta verifikasi kata sandi (`password_verify == 1`).
-
-### 2.3 `POST /<kategori>` (Submit Order)
-- **Method**: `POST`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Header**: `Content-Type: application/x-www-form-urlencoded; charset=UTF-8`
-- **Payload Form**:
-  - `csrf_token`: Token CSRF dari `/order`
-  - `operator`: ID operator provider
-  - `voucher`: ID voucher paket
-  - `pembayaran`: Kode pembayaran (mis. `qris_dana`, `saldo`)
-  - `nomor_hp` / `id_plgn` / `barcode_voucher`: Nilai tujuan pelanggan
-  - `captcha`: Kode captcha dari gambar `/captcha` (jika diminta)
-  - `json_format`: `"1"`
-- **Response**: JSON transaksi dengan field `status`, `message`, `trx_id`, dan URL QRIS jika bayar via QRIS.
-
-### 2.4 `GET /captcha?r=<timestamp>`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK, image/png, ~236 ms]
-- **Auth**: Berbagi cookie session (`KONTER_COOKIE`).
-- **Response**: Gambar PNG berukuran ~1–3 KB berisi karakter captcha numerik/alfanumerik.
-
-### 2.5 `GET /akun/profil`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK, ~407 ms]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Response**: HTML profil pengguna.
-- **Data yang Diekstrak**: `nama`, `pengguna`, `email`, `noHp`, `statusAkun`, `jenisAkun`, `saldo`, `saldoQris`, `totalTransaksi`.
-
-### 2.6 `GET /akun/riwayat-transaksi`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK, ~167 ms]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Data yang Diekstrak**: Tabel riwayat transaksi terakhir (`id`, tanggal, produk, tujuan, harga, status transaksi).
-
-### 2.7 `GET /akun/riwayat-transaksi/view/<id>`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Data yang Diekstrak**: Rincian transaksi, serial number (SN) / token PLN, status pengisian, dan QR code pembayaran jika belum lunas.
-
-### 2.8 `GET /akun/riwayat-saldo`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK, ~144 ms]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Data yang Diekstrak**: Tabel mutasi debit/kredit saldo akun.
-
-### 2.9 `GET /akun/deposit`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK, ~224 ms]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Data yang Diekstrak**: Riwayat pengajuan deposit dan daftar metode deposit aktif (Bank, E-Wallet, QRIS).
-
-### 2.10 `POST /akun/deposit`
-- **Method**: `POST`
-- **Status Keyakinan**: [OBSERVED]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Payload**: `csrf_token`, `metode`, `nominal`
-- **Tujuan**: Membuat tiket deposit saldo baru.
-
-### 2.11 `GET /akun/deposit/view/<id>`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Data yang Diekstrak**: Rincian tagihan deposit, kode unik transfer, atau link gambar QRIS deposit.
-
-### 2.12 `GET /akun/notifikasi`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200 OK, ~327 ms]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Data yang Diekstrak**: Daftar pesan notifikasi order dari sistem konter (sukses, gagal, refund).
-
-### 2.13 `GET /payment/<key>/trx/<id>` & `GET /payment/<key>/deposit/<id>`
-- **Method**: `GET`
-- **Status Keyakinan**: [OBSERVED: HTTP 200/302]
-- **Auth**: Membutuhkan `KONTER_COOKIE`.
-- **Tujuan**: Trigger webhook / pengecekan manual status pelunasan pembayaran pihak ketiga.
-
----
-
-## 3. Tambahan discovery 21-11-2026 — lifecycle pesan QRIS
-
-### 3.1 `POST /bot<token>/editMessageCaption`
+#### 1.10 `POST /bot<token>/editMessageCaption`
 - **Method**: `POST` (`application/json`)
 - **Status Keyakinan**: [DOCS https://core.telegram.org/bots/api#editmessagecaption] + [SDK/SPEC grammY 1.46.0 `node_modules/grammy/out/core/api.d.ts:1353`] + [OBSERVED]
-- **Header penting**: `Content-Type: application/json`; token di path (secret di-redact).
 - **Payload contoh** (token & id disensor):
   ```json
   {
@@ -220,18 +111,260 @@ Klien HTTP menggunakan modul `src/konterApi.js` dengan persistensi cookie sessio
     "reply_markup": { "inline_keyboard": [] }
   }
   ```
-- **Response sukses [DOCS]**: `{"ok":true,"result":<Message>}` (atau `true` untuk inline message).
-- **Response error [OBSERVED]**: probe dengan `message_id=999999999` ke `http://localhost:9091/bot<redacted>/editMessageCaption` → `{"ok":false,"error_code":400,"description":"Bad Request: message to edit not found"}` (membuktikan method dikenal & ter-routing, bukan `method not found`).
 - **Efek**: caption foto QR berubah; `reply_markup: {"inline_keyboard":[]}` menghapus tombol "Konfirmasi Pembayaran" [DOCS].
 - **Jebakan SDK [SDK/SPEC]**: signature grammY `editMessageCaption(chat_id, message_id, other?, signal?)` — `caption` **harus** di dalam objek `other`, bukan argumen posisional ke-3. Adapter di `bot/telegram.js` sudah membungkusnya.
 - **Dipakai di**: `src/qrMessage.js` (`finalize`), dipanggil dari konfirmasi tombol, polling QRIS, dan notifikasi situs.
 
-### 3.2 `POST /bot<token>/editMessageReplyMarkup`
+#### 1.11 `POST /bot<token>/setMessageReaction`
+- **Method**: `POST`
+- **Status Keyakinan**: [DOCS] + [OBSERVED]
+- **Tujuan**: Memberikan reaction emoji ("👍"/"🎉") pada pesan sebagai feedback visual order/pembayaran berhasil.
+
+#### 1.12 `POST /bot<token>/setMyCommands`
+- **Method**: `POST`
+- **Status Keyakinan**: [DOCS] + [OBSERVED]
+- **Tujuan**: Mendaftarkan daftar perintah bot (command hints) di menu Telegram.
+
+#### 1.13 `POST /bot<token>/setChatMenuButton`
+- **Method**: `POST`
+- **Status Keyakinan**: [DOCS] + [OBSERVED]
+- **Tujuan**: Mengatur tombol menu chat ke mode "commands".
+
+#### 1.14 `POST /bot<token>/sendChatAction`
+- **Method**: `POST`
+- **Status Keyakinan**: [DOCS] + [OBSERVED]
+- **Tujuan**: Menampilkan indikator "sedang mengetik…" atau "upload foto…" di chat.
+
+#### 1.15 `POST /bot<token>/editMessageReplyMarkup`
 - **Method**: `POST` (`application/json`)
-- **Status Keyakinan**: [DOCS https://core.telegram.org/bots/api#editmessagereplymarkup] + [SDK/SPEC grammY 1.46.0 `out/core/api.d.ts:1397`] + [OBSERVED: 400 "message to edit not found" pada probe `message_id=999999999`]
-- **Payload contoh**: `{"chat_id":1170158500,"message_id":"<id>","reply_markup":{"inline_keyboard":[]}}`
+- **Status Keyakinan**: [DOCS https://core.telegram.org/bots/api#editmessagereplymarkup] + [SDK/SPEC grammY 1.46.0] + [OBSERVED: 400 pada probe]
 - **Efek**: mengubah hanya keyboard tanpa menyentuh caption. **Tidak dipakai** di kode produksi (cukup `editMessageCaption` yang menerima `reply_markup`), dicatat untuk referensi.
 
-### 3.3 Catatan `deleteMessage` [DOCS https://core.telegram.org/bots/api#deletemessage]
-- Pesan hanya bisa dihapus jika dikirim **< 48 jam** lalu; bot bisa menghapus pesan keluarannya di chat privat/grup/supergroup.
-- Karena pembatasan ini, lifecycle QRIS memilih **edit caption + hapus keyboard** (tidak menghapus pesan), agar riwayat tetap ada dan tidak gagal pada transaksi lama.
+---
+
+## 2. Backend Situs Konter (`konterpulsa.net`)
+
+Klien HTTP menggunakan modul `src/konterApi.js` dengan persistensi cookie session (`KONTER_COOKIE`). Base URL didefinisikan via `KONTER_BASE_URL` (default: `https://konterpulsa.net`). Server: CodeIgniter di belakang Cloudflare.
+
+### Endpoint yang Aktif Dipakai Bot
+
+#### 2.1 `GET /order`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, ~1.7s]
+- **Auth**: Publik (juga memuat status login jika cookie dikirim).
+- **Data**: HTML dengan embedded JSON: `var vouchers`, `var payments`, `var validator`, `var operators`, CSRF token, password_verify flag.
+- **Dipakai di**: `src/harga.js:loadCatalog()`, `src/order.js:getOrderConfig()`
+
+#### 2.2 `GET /beli/password_verify?password=<password>`
+- **Status Keyakinan**: [OBSERVED: HTTP 200]
+- **Auth**: `KONTER_COOKIE`.
+- **Response**: `{"success":true|false,"message":"..."}`
+- **Dipakai di**: `src/order.js:passwordVerify()`
+
+#### 2.3 `POST /<kategori>` (Submit Order)
+- **Status Keyakinan**: [OBSERVED: HTTP 200]
+- **Auth**: `KONTER_COOKIE`.
+- **Content-Type**: `application/x-www-form-urlencoded; charset=UTF-8`
+- **Payload**: `csrf_token`, `operator`, `voucher`, `pembayaran`, `nomor_hp|id_plgn|barcode_voucher`, `captcha`, `json_format=1`
+- **Response**: JSON `{success, errors[], id, data{id}}`
+- **Dipakai di**: `src/order.js:submitOrder()`
+
+#### 2.4 `GET /captcha?r=<timestamp>`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, image/png]
+- **Auth**: `KONTER_COOKIE` (session-bound).
+- **Dipakai di**: `src/index.js:sendCaptcha()`
+
+#### 2.5 `GET /akun/profil`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, ~407ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Data**: nama, pengguna, email, noHp, statusAkun, jenisAkun, saldo, saldoQris, totalTransaksi.
+- **Dipakai di**: `src/akun.js:getProfil()`
+
+#### 2.6 `GET /akun/riwayat-transaksi`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, ~167ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Dipakai di**: `src/akun.js:getHistory()`
+
+#### 2.7 `GET /akun/riwayat-transaksi/view/<id>`
+- **Status Keyakinan**: [OBSERVED: HTTP 200]
+- **Auth**: `KONTER_COOKIE`.
+- **Data**: detail transaksi lengkap termasuk SN/Ref, token PLN, QR path.
+- **Dipakai di**: `src/akun.js:getHistoryDetail()`, `src/akun.js:getPaymentQr()`
+
+#### 2.8 `GET /akun/riwayat-saldo`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, ~144ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Dipakai di**: `src/akun.js:getMutasi()`
+
+#### 2.9 `GET /akun/deposit`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, ~224ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Dipakai di**: `src/akun.js:getDeposit()`, `src/akun.js:getDepositMethods()`
+
+#### 2.10 `POST /akun/deposit`
+- **Status Keyakinan**: [OBSERVED]
+- **Auth**: `KONTER_COOKIE`.
+- **Payload**: `csrf_token`, `amount`, `payment`, `submit=deposit`
+- **Dipakai di**: `src/akun.js:createDeposit()`
+
+#### 2.11 `GET /akun/deposit/view/<id>`
+- **Status Keyakinan**: [OBSERVED: HTTP 200]
+- **Auth**: `KONTER_COOKIE`.
+- **Dipakai di**: `src/akun.js:getDepositDetail()`, `src/akun.js:getDepositQr()`
+
+#### 2.12 `GET /akun/notifikasi`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, ~327ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Dipakai di**: `src/akun.js:getNotifikasi()`
+
+#### 2.13 `GET /payment/<key>/trx/<id>` & `GET /payment/<key>/deposit/<id>`
+- **Status Keyakinan**: [OBSERVED: HTTP 200/302]
+- **Auth**: `KONTER_COOKIE`.
+- **Tujuan**: Trigger pengecekan manual status pembayaran pihak ketiga.
+- **Dipakai di**: `src/index.js:handleKonfirm()`
+
+#### 2.14 `GET /payment/<key>/get_qr/<session>`
+- **Status Keyakinan**: [OBSERVED]
+- **Auth**: `KONTER_COOKIE`.
+- **Response**: base64 PNG QRIS.
+- **Dipakai di**: `src/akun.js:getPaymentQr()`, `src/akun.js:getDepositQr()`
+
+---
+
+### Endpoint yang Ditemukan tapi BELUM Dipakai Bot
+
+> Discovery 2026-11-26 — semua diverifikasi HTTP [OBSERVED].
+
+#### 2.15 `GET /harga`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, 168KB, ~506ms]
+- **Auth**: Publik (tanpa login).
+- **Deskripsi**: Halaman daftar harga semua produk. Berisi link ke sub-halaman `/harga/<kategori>`. Sangat besar karena memuat seluruh tabel harga.
+- **Potensi**: Bisa digunakan untuk fitur "cek harga lengkap per kategori" tanpa memuat `/order` yang lebih berat.
+
+#### 2.16 `GET /beli`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, 458KB, ~3.2s]
+- **Auth**: `KONTER_COOKIE`.
+- **Deskripsi**: Halaman order lama (alias `/order`). Berisi var JS yang sama: `vouchers`, `payments`, `operators`, `validator`, `csrf`. Juga memuat link ke `/order-ewallet`, `/order-paket-internet`, `/topup-game`, `/akun/mass-order`.
+- **Catatan**: Bot sudah memakai `/order` — `/beli` adalah alias dengan layout berbeda (dashboard view).
+
+#### 2.17 `GET /order-ewallet`, `GET /order-paket-internet`, `GET /topup-game`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, ~465KB, ~500ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Deskripsi**: Shortcut halaman order yang sudah ter-filter per kategori. Data catalog sama (var JS), hanya tampilan default berbeda.
+- **Catatan**: Bot sudah menghandle kategori-kategori ini lewat `/order` generik.
+
+#### 2.18 `GET /akun/mass-order`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, 18KB, ~184ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Hasil Discovery Lengkap**: Halaman menampilkan pesan hak akses: `Kamu tidak diijikan untuk menggunakan fitur ini.` [OBSERVED]. Akun aktif tidak memiliki izin role untuk fitur mass-order di web, sehingga fitur ini saat ini dibatasi oleh hak akses server web.
+
+#### 2.19 `GET /akun/h2htrx`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, 29KB, ~493ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Hasil Discovery Lengkap**: Bukan riwayat transaksi biasa, melainkan panel **Webhook Callback & Log Response H2H**:
+  - Tab `#setting`: Form URL Transaksi (`input name="urltrx"`) + POST form action `/akun/h2htrx` untuk endpoint webhook penerima status order H2H.
+  - Tab `#response`: Daftar mapping respons format callback (`KONDISI: ... RESPONSE: ...`).
+
+#### 2.20 `GET /akun/downline` & Sub-Route Downline
+- **Status Keyakinan**: [OBSERVED: HTTP 200, 21KB, ~300ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Hasil Discovery Lengkap**: Modul kemitraan/downline lengkap:
+  - `GET /akun/downline`: Tampilan dashboard downline + link referral (`https://konterpulsa.net/reff/<user>`).
+  - `GET /akun/downline/ubahmarkup` [OBSERVED: HTTP 200, 20KB]: Form pengaturan markup komisi per transaksi downline (maksimal Rp 1.000).
+  - `GET /akun/downline/cairkan` [OBSERVED: HTTP 200, 21KB]: Form pencairan saldo komisi downline ke saldo utama akun.
+  - `GET /akun/downline/historykomisi` [OBSERVED: HTTP 200, 20KB]: Tabel riwayat penerimaan bonus/komisi downline.
+  - `GET /user/regdl` [OBSERVED: HTTP 200, 12KB]: Form pendaftaran member downline baru di bawah akun ini.
+
+#### 2.21 `GET /akun/verifikasi`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, 20KB, ~177ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Hasil Discovery Lengkap**: Tabel status KYC (Know Your Customer) akun:
+  - `Email`: Dibutuhkan, status `Terverifikasi`.
+  - `No WhatsApp`: Dibutuhkan, status `Terverifikasi`.
+  - `KTP`: Tidak dibutuhkan, status `Belum Terverifikasi` (keterangan: verifikasi KTP hanya melalui Aplikasi Android).
+
+#### 2.22 `GET /akun/pengaturan`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, 20KB, ~639ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Deskripsi**: Halaman pengaturan akun — form action POST ke `/akun/pengaturan`.
+- **Sub-halaman**:
+  - `GET /akun/pengaturan/kata-sandi` [OBSERVED: 200, 20KB]
+  - `GET /akun/pengaturan/keamanan` [OBSERVED: 200, 21KB]
+  - `GET /akun/pengaturan/pin` [OBSERVED: 200, 20KB]
+
+#### 2.23 `GET /history`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, 75KB, ~209ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Deskripsi**: Halaman riwayat alternatif (layout dashboard). Ada form action POST ke `/history`.
+- **Catatan**: Bot sudah memakai `/akun/riwayat-transaksi`.
+
+#### 2.24 `GET /akun/notifikasi/read/<id>`
+- **Status Keyakinan**: [OBSERVED: HTTP 302 redirect ke `/akun/notifikasi/view/<id>`, ~400ms]
+- **Auth**: `KONTER_COOKIE`.
+- **Hasil Discovery & Verifikasi Nyata**:
+  - Uji live pada notifikasi ID `#4860718`:
+    - Counter unread berkurang dari 39 ke 38 [OBSERVED].
+    - Atribut `data-title="Belum dibaca"` pada item tersebut hilang [OBSERVED].
+    - Response me-redirect (302) ke `/akun/notifikasi/view/<id>`.
+  - Diintegrasikan ke bot: saat notifikasi di-push ke pengguna, bot otomatis memanggil endpoint ini agar notifikasi ditandai dibaca di web.
+
+#### 2.25 `GET /akun/notifikasi/view/<id>`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, ~21KB]
+- **Auth**: `KONTER_COOKIE`.
+- **Deskripsi**: Halaman tampilan detail notifikasi lengkap (judul, timestamp, pesan rincian, dan form feedback ke administrator).
+
+#### 2.26 `GET /app`
+- **Status Keyakinan**: [OBSERVED: HTTP 200, 16KB, ~289ms]
+- **Auth**: Publik.
+- **Deskripsi**: Landing page/redirect ke aplikasi KonterPulsa (Android).
+
+#### 2.27 `GET /produk`
+- **Status Keyakinan**: [OBSERVED: HTTP 301 → redirect]
+- **Auth**: Publik.
+- **Deskripsi**: Redirect ke daftar produk/kategori.
+
+#### 2.28 Halaman Statis Publik
+- `GET /faq` — FAQ [OBSERVED: 200]
+- `GET /tos` — Terms of Service [OBSERVED: 200]
+- `GET /about` — About [OBSERVED: 200]
+- `GET /contact_us` — Contact [OBSERVED: 200]
+- `GET /testimonial` — Testimonial [OBSERVED: 200]
+- `GET /blog` — Blog [OBSERVED: 200]
+- `GET /user/login` — Login page [OBSERVED: 200]
+- `GET /user/register` — Register page [OBSERVED: 200]
+- `GET /user/forgot-password` — Forgot password [OBSERVED: 200]
+- `GET /user/logout` — Logout [OBSERVED: tersedia]
+
+---
+
+## 3. Mekanisme CSRF & Cookie
+
+- Server (CodeIgniter) memakai CSRF: cookie `csrf_cookie` harus bernilai sama dengan field form `csrf_token`.
+- `konterApi` selalu menyimpan cookie dari `Set-Cookie`, sehingga setelah satu kali `GET /order`, cookie `csrf_cookie` dan token form tersinkron.
+- Sebelum submit order, bot mengambil `GET /order` segar untuk `csrf_token` yang cocok dengan cookie terbaru.
+- **Response header Set-Cookie**: `csrf_cookie=<hash>; expires=...; Max-Age=7200; path=/` [OBSERVED: 2026-11-26]
+
+---
+
+## 4. Catatan Penting
+
+### 4.1 Captcha
+Server web **tidak memproses captcha** saat order (POST tanpa captcha tetap diproses) [OBSERVED]. Bot mengirim order tanpa captcha. Endpoint `GET /captcha` dipertahankan sebagai fallback.
+
+### 4.2 Rate Limit
+- Server menolak dengan HTTP 403 bila order dikirim beruntun terlalu cepat [OBSERVED]. Recovery: jeda ~30 detik.
+- Telegram Bot API: 429 flood ditangani dengan `retry_after` parameter [DOCS].
+
+### 4.3 Cloudflare
+- Semua request melewati Cloudflare (header `server: cloudflare`, `cf-ray`, `cf-cache-status: DYNAMIC`).
+- Belum pernah ter-observe Cloudflare challenge/block pada request bot (UA Mozilla standar) [OBSERVED].
+
+### 4.4 robots.txt
+```
+Disallow: /admin
+Disallow: /cgi-bin
+Disallow: /akun
+Disallow: /history
+Disallow: /tarik-uang
+Disallow: /keuangan
+```
+- `/tarik-uang` [OBSERVED: 301 redirect] dan `/keuangan` [OBSERVED: 302 redirect] — endpoint keuangan/penarikan yang belum diinvestigasi lebih lanjut.

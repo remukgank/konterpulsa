@@ -198,6 +198,49 @@ async function getNotifikasi(limit = 10) {
   return { status: r.status, items };
 }
 
+async function markNotifikasiRead(id) {
+  if (!id) return { ok: false, error: "ID notifikasi diperlukan" };
+  try {
+    const r = await konterApi.request("GET", "/akun/notifikasi/read/" + encodeURIComponent(id));
+    return { ok: r.status === 200 || r.status === 302, status: r.status };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+async function getNotifikasiDetail(id) {
+  if (!id) return { status: 400, item: null };
+  const r = await konterApi.getHTML("/akun/notifikasi/view/" + encodeURIComponent(id));
+  const t = r.text || "";
+  const headingM = t.match(/<h[345][^>]*class="[^"]*list-group-item-heading"[^>]*>([\s\S]*?)<\/h[345]>/i) || t.match(/<h[345][^>]*>([\s\S]*?)<\/h[345]>/i);
+  const textM = t.match(/<p[^>]*class="[^"]*list-group-item-text"[^>]*>([\s\S]*?)<\/p>/i);
+  return {
+    status: r.status,
+    id,
+    judul: headingM ? stripTags(headingM[1]) : "",
+    teks: textM ? stripTags(textM[1]) : stripTags(t).slice(0, 500),
+  };
+}
+
+async function getVerifikasi() {
+  const r = await konterApi.getHTML("/akun/verifikasi");
+  const rows = [];
+  const trRe = /<tr>([\s\S]*?)<\/tr>/g;
+  let tr;
+  while ((tr = trRe.exec(r.text || ""))) {
+    const tds = [...tr[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((x) => stripTags(x[1]));
+    if (tds.length >= 3) {
+      rows.push({
+        nama: tds[0],
+        data: tds[1],
+        verifikasi: tds[2],
+        status: tds[3] || "",
+      });
+    }
+  }
+  return { status: r.status, rows };
+}
+
 module.exports = {
   getProfil,
   getHistory,
@@ -205,6 +248,9 @@ module.exports = {
   getPaymentQr,
   getMutasi,
   getNotifikasi,
+  markNotifikasiRead,
+  getNotifikasiDetail,
+  getVerifikasi,
   getDeposit,
   getDepositMethods,
   getDepositDetail,

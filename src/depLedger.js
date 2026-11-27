@@ -7,6 +7,14 @@ const FILE = path.join(__dirname, "..", "data", "deposit.json");
 
 const locks = new Map();
 
+function atomicWriteJsonSync(filePath, data) {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tempPath = path.join(dir, "." + path.basename(filePath) + ".tmp." + Date.now() + "." + Math.random().toString(36).slice(2));
+  fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), "utf8");
+  fs.renameSync(tempPath, filePath);
+}
+
 async function acquireLock(key) {
   while (locks.get(key)) {
     await locks.get(key);
@@ -28,8 +36,7 @@ function load() {
 async function save(list) {
   const release = await acquireLock("deposit");
   try {
-    fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    fs.writeFileSync(FILE, JSON.stringify(list, null, 2));
+    atomicWriteJsonSync(FILE, list);
   } finally {
     release();
   }
@@ -40,8 +47,7 @@ async function add(entry) {
   try {
     const list = load();
     list.push(entry);
-    fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    fs.writeFileSync(FILE, JSON.stringify(list, null, 2));
+    atomicWriteJsonSync(FILE, list);
     return entry;
   } finally {
     release();
@@ -65,4 +71,4 @@ function listAll(limit) {
     .reverse();
 }
 
-module.exports = { load, add, get, listByChat, listAll };
+module.exports = { load, save, add, get, listByChat, listAll };

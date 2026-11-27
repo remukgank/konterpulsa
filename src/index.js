@@ -898,6 +898,7 @@ async function pollNotifikasi() {
       await finalizeQr(entry.chat, tm[1], qrPaidCaption(tm[1]));
     }
     console.log("[NOTIF] push trx #" + tm[1] + " -> chat " + entry.chat);
+    akun.markNotifikasiRead(n.id).catch(() => {});
   }
 }
 
